@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>國中英語翻牌大挑戰 - 雙模式版</title>
+    <style>
+        :root {
+            --primary-color: #4CAF50;
+            --card-back: #2196F3;
+            --card-front: #ffffff;
+            --bg-color: #eef2f5;
+            --p1-color: #0288D1; /* 玩家一顏色 */
+            --p2-color: #D32F2F; /* 玩家二顏色 */
+        }
+
+        body {
+            font-family: "Microsoft JhengHei", Arial, sans-serif;
+            background-color: var(--bg-color);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px;
+            margin: 0;
+        }
+
+        h1 { margin-bottom: 10px; color: #333; }
+
+        /* 模式選擇區 */
+        .mode-selector {
+            background: white;
+            padding: 15px 25px;
+            border-radius: 10px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+            margin-bottom: 15px;
+            display: flex;
+            gap: 20px;
+            font-size: 1.1rem;
+            font-weight: bold;
+        }
+
+        .mode-selector label { cursor: pointer; display: flex; align-items: center; gap: 5px; }
+
+        /* 狀態列 (計時 or 分數) */
+        .status-bar {
+            margin: 10px 0 20px 0;
+            font-size: 1.3rem;
+            font-weight: bold;
+            background: white;
+            padding: 12px 30px;
+            border-radius: 30px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            min-width: 300px;
+            text-align: center;
+        }
+
+        /* 雙人模式的玩家標示 */
+        .player-score { padding: 5px 15px; border-radius: 20px; transition: 0.3s; opacity: 0.5; }
+        .p1.active { background-color: var(--p1-color); color: white; opacity: 1; box-shadow: 0 0 10px rgba(2,136,209,0.5); }
+        .p2.active { background-color: var(--p2-color); color: white; opacity: 1; box-shadow: 0 0 10px rgba(211,47,47,0.5); }
+
+        .game-board {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 15px;
+            max-width: 600px;
+            perspective: 1000px;
+        }
+
+        /* 卡片設計 */
+        .card {
+            width: 90px;
+            height: 90px;
+            cursor: pointer;
+            position: relative;
+            transform-style: preserve-3d;
+            transition: transform 0.6s cubic-bezier(0.4, 0, 0.2, 1);
+        }
+
+        .card.flipped { transform: rotateY(180deg); }
+        .card.matched { opacity: 0; pointer-events: none; transform: rotateY(180deg) scale(0.9); transition: opacity 0.5s 0.3s, transform 0.5s; }
+
+        .card-face {
+            position: absolute;
+            width: 100%;
+            height: 100%;
+            backface-visibility: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            border-radius: 12px;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.1);
+            font-size: 14px;
+            font-weight: bold;
+            padding: 8px;
+            text-align: center;
+            box-sizing: border-box;
+            word-break: break-all;
+        }
+
+        .card-back { background-color: var(--card-back); color: white; font-size: 24px; }
+        .card-front { background-color: var(--card-front); color: #333; transform: rotateY(180deg); border: 2px solid var(--card-back); }
+        .card.wrong .card-front { background-color: #ffebee; border-color: #f44336; }
+
+        button.start-btn {
+            margin-top: 30px;
+            padding: 12px 40px;
+            font-size: 18px;
+            cursor: pointer;
+            background-color: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 50px;
+            transition: 0.3s;
+            box-shadow: 0 4px 15px rgba(76, 175, 80, 0.3);
+        }
+        button.start-btn:hover { background-color: #388e3c; }
+
+        #result { margin-top: 20px; font-size: 1.6rem; font-weight: bold; color: #2e7d32; text-align: center; min-height: 40px; }
+    </style>
+</head>
+<body>
+
+    <h1>單字配對記憶戰</h1>
+
+    <div class="mode-selector">
+        <label><input type="radio" name="gameMode" value="1" checked> 👤 單人計時</label>
+        <label><input type="radio" name="gameMode" value="2"> 👥 雙人對戰</label>
+    </div>
+    
+    <div class="status-bar" id="statusBar">請選擇模式並點擊開始！</div>
+
+    <div class="game-board" id="gameBoard"></div>
+
+    <div id="result"></div>
+    <button class="start-btn" onclick="initGame()">開始 / 重新遊戲</button>
+
+    <script>
+        // --- 單字庫 (可自行替換) ---
+        const wordBank = [
+           { en: 'dress', cn: '洋裝' },
+            { en: 'on sale', cn: '特價' },
+            { en: 'shirt', cn: '襯衫' },
+            { en: 'shorts', cn: '短褲' },
+            { en: 'jeans', cn: '牛仔褲' },
+            { en: 'sweater', cn: '毛衣' },
+            { en: 'jacket', cn: '夾克' },
+            { en: 'skirt', cn: '裙子' },
+            { en: 'ring', cn: '戒指' },
+            { en: 'sock', cn: '襪子' },
+            { en: 'cap', cn: '帽子' },
+            { en: 'tie', cn: '領帶' },
+            { en: 'belt', cn: '腰帶' },
+            { en: 'pants', cn: '長褲' },
+            { en: 'wallet', cn: '錢包' },
+            { en: 'a pair of', cn: '一件；一雙' },
+            { en: 'glove', cn: '手套' },
+            { en: 'try on', cn: '試穿' },
+            { en: 'take off', cn: '脫下' }
+        ];
+
+        // --- 遊戲狀態 ---
+        let gameMode = 1; // 1: 單人, 2: 雙人
+        let currentPlayer = 1; // 雙人模式: 1 或 2
+        let scores = { 1: 0, 2: 0 };
+        let flippedCards = [];
+        let lockBoard = false;
+        let matchedPairs = 0;
+        let startTime = null;
+        let timerInterval = null;
+
+        // --- 音效與語音 ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, type, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type; osc.frequency.value = freq;
+            osc.connect(gain); gain.connect(audioCtx.destination);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.start(); osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const sounds = {
+            flip: () => playTone(400, 'sine', 0.1),
+            correct: () => { playTone(523, 'sine', 0.15); setTimeout(()=>playTone(659, 'sine', 0.2), 100); },
+            wrong: () => playTone(150, 'triangle', 0.3)
+        };
+
+        function speak(text) {
+            const msg = new SpeechSynthesisUtterance(text);
+            msg.lang = 'en-US';
+            window.speechSynthesis.speak(msg);
+        }
+
+        // --- 核心邏輯 ---
+        function initGame() {
+            // 讀取模式設定
+            const modeRadios = document.getElementsByName('gameMode');
+            gameMode = parseInt(Array.from(modeRadios).find(r => r.checked).value);
+
+            // 重置狀態
+            const board = document.getElementById('gameBoard');
+            board.innerHTML = '';
+            document.getElementById('result').innerHTML = '';
+            flippedCards = [];
+            lockBoard = false;
+            matchedPairs = 0;
+            clearInterval(timerInterval);
+
+            // 雙人模式重置
+            currentPlayer = 1;
+            scores = { 1: 0, 2: 0 };
+
+            updateStatusBar();
+
+            // 生成卡片資料
+            let gameData = [];
+            wordBank.forEach(item => {
+                gameData.push({ text: item.en, type: 'en', id: item.en });
+                gameData.push({ text: item.cn, type: 'cn', id: item.en });
+            });
+            gameData.sort(() => Math.random() - 0.5); // 洗牌
+
+            // 渲染卡片
+            gameData.forEach(data => {
+                const card = document.createElement('div');
+                card.className = 'card';
+                card.dataset.id = data.id;
+                card.dataset.type = data.type;
+                card.dataset.text = data.text;
+
+                card.innerHTML = `
+                    <div class="card-face card-back">?</div>
+                    <div class="card-face card-front">${data.text}</div>
+                `;
+                card.addEventListener('click', flipCard);
+                board.appendChild(card);
+            });
+
+            // 單人模式計時器
+            if (gameMode === 1) {
+                startTime = Date.now();
+                timerInterval = setInterval(() => {
+                    const elapsed = ((Date.now() - startTime) / 1000).toFixed(1);
+                    document.getElementById('statusBar').innerHTML = `⏱️ 已用時間：${elapsed} 秒`;
+                }, 100);
+            }
+        }
+
+        function updateStatusBar() {
+            const statusEl = document.getElementById('statusBar');
+            if (gameMode === 1) {
+                statusEl.innerHTML = `⏱️ 準備計時...`;
+            } else {
+                statusEl.innerHTML = `
+                    <span class="player-score p1 ${currentPlayer === 1 ? 'active' : ''}">👦 玩家一: ${scores[1]} 分</span>
+                    &nbsp; VS &nbsp;
+                    <span class="player-score p2 ${currentPlayer === 2 ? 'active' : ''}">👧 玩家二: ${scores[2]} 分</span>
+                `;
+            }
+        }
+
+        function flipCard() {
+            if (lockBoard) return;
+            if (this === flippedCards[0]) return;
+
+            sounds.flip();
+            this.classList.add('flipped');
+            if (this.dataset.type === 'en') speak(this.dataset.text);
+
+            flippedCards.push(this);
+
+            if (flippedCards.length === 2) {
+                checkMatch();
+            }
+        }
+
+        function checkMatch() {
+            lockBoard = true;
+            const isMatch = flippedCards[0].dataset.id === flippedCards[1].dataset.id;
+
+            if (isMatch) {
+                disableCards();
+            } else {
+                unflipCards();
+            }
+        }
+
+        function disableCards() {
+            sounds.correct();
+            matchedPairs++;
+
+            if (gameMode === 2) {
+                scores[currentPlayer]++;
+                updateStatusBar();
+                // 答對了，可以繼續翻 (不切換 currentPlayer)
+            }
+
+            setTimeout(() => {
+                flippedCards[0].classList.add('matched');
+                flippedCards[1].classList.add('matched');
+                resetBoard();
+                checkWin();
+            }, 600);
+        }
+
+        function unflipCards() {
+            sounds.wrong();
+            flippedCards[0].classList.add('wrong');
+            flippedCards[1].classList.add('wrong');
+
+            setTimeout(() => {
+                flippedCards[0].classList.remove('flipped', 'wrong');
+                flippedCards[1].classList.remove('flipped', 'wrong');
+                
+                // 雙人模式：答錯換人
+                if (gameMode === 2) {
+                    currentPlayer = currentPlayer === 1 ? 2 : 1;
+                    updateStatusBar();
+                }
+                resetBoard();
+            }, 1200);
+        }
+
+        function resetBoard() {
+            [flippedCards, lockBoard] = [[], false];
+        }
+
+        function checkWin() {
+            if (matchedPairs === wordBank.length) {
+                clearInterval(timerInterval);
+                const resultEl = document.getElementById('result');
+                
+                if (gameMode === 1) {
+                    const finalTime = ((Date.now() - startTime) / 1000).toFixed(1);
+                    resultEl.innerHTML = `🎉 挑戰完成！總用時：${finalTime} 秒`;
+                } else {
+                    if (scores[1] > scores[2]) {
+                        resultEl.innerHTML = `🏆 恭喜 玩家一 獲勝！`;
+                        resultEl.style.color = 'var(--p1-color)';
+                    } else if (scores[2] > scores[1]) {
+                        resultEl.innerHTML = `🏆 恭喜 玩家二 獲勝！`;
+                        resultEl.style.color = 'var(--p2-color)';
+                    } else {
+                        resultEl.innerHTML = `🤝 勢均力敵，雙方平手！`;
+                        resultEl.style.color = '#333';
+                    }
+                }
+            }
+        }
+    </script>
+</body>
+</html>
